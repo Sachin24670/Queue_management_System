@@ -49,6 +49,7 @@ function App() {
       <SiteLayout>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/join/:queueId" element={<HomePage />} />
           <Route path="/ticket/:accessToken" element={<TicketPage />} />
           <Route
             path="/admin/login"

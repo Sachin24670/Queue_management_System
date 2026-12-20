@@ -5,9 +5,12 @@ import {
   CheckCircle2,
   CircleHelp,
   Clock3,
+  Copy,
+  Download,
   LoaderCircle,
   LogOut,
   Plus,
+  QrCode,
   Radio,
   RefreshCw,
   SkipForward,
@@ -17,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { io } from "socket.io-client";
+import { QRCodeSVG } from "qrcode.react";
 import toast from "react-hot-toast";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
@@ -49,6 +53,7 @@ function AdminDashboardPage() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [qrQueue, setQrQueue] = useState(null);
   const [queueName, setQueueName] = useState("");
   const [queueDescription, setQueueDescription] = useState("");
   const [ticketFilter, setTicketFilter] = useState("active");
@@ -71,6 +76,12 @@ function AdminDashboardPage() {
   const activeQueueCount = queues.filter(
     (queue) => queue.status === "active",
   ).length;
+  const queueJoinUrl = qrQueue
+    ? new URL(
+        `/join/${encodeURIComponent(qrQueue._id)}`,
+        import.meta.env.VITE_PUBLIC_APP_URL || window.location.origin,
+      ).toString()
+    : "";
 
   const handleRequestError = useCallback(
     (error) => {
@@ -224,6 +235,41 @@ function AdminDashboardPage() {
     } finally {
       setActionLoading("");
     }
+  };
+
+  const handleCopyQueueLink = async () => {
+    try {
+      await navigator.clipboard.writeText(queueJoinUrl);
+      toast.success("Queue link copied.");
+    } catch {
+      toast.error("Couldn’t copy the link. You can select and copy it below.");
+    }
+  };
+
+  const handleDownloadQueueQr = () => {
+    const svg = document.getElementById("queue-qr-code");
+    if (!(svg instanceof SVGSVGElement)) {
+      toast.error("The QR code is not ready yet.");
+      return;
+    }
+
+    const standaloneSvg = svg.cloneNode(true);
+    standaloneSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const blob = new Blob(
+      [new XMLSerializer().serializeToString(standaloneSvg)],
+      { type: "image/svg+xml;charset=utf-8" },
+    );
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const queueSlug =
+      qrQueue.name
+        .trim()
+        .replace(/[^a-z0-9]+/gi, "-")
+        .toLowerCase() || "queue";
+    link.href = downloadUrl;
+    link.download = `${queueSlug}-qr.svg`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
   };
 
   const handleQueueStatus = async () => {
@@ -400,24 +446,34 @@ function AdminDashboardPage() {
                   </div>
                   <p>{activeQueue.description || "No description added."}</p>
                 </div>
-                <button
-                  type="button"
-                  className={`button queue-status-button ${
-                    activeQueue.status === "active"
-                      ? "button-secondary"
-                      : "button-primary"
-                  }`}
-                  onClick={handleQueueStatus}
-                  disabled={actionLoading === "status"}
-                >
-                  {actionLoading === "status" ? (
-                    <LoaderCircle className="spin" size={15} />
-                  ) : activeQueue.status === "active" ? (
-                    "Pause queue"
-                  ) : (
-                    "Open queue"
-                  )}
-                </button>
+                <div className="queue-work-actions">
+                  <button
+                    type="button"
+                    className="button button-secondary queue-qr-button"
+                    onClick={() => setQrQueue(activeQueue)}
+                  >
+                    <QrCode size={16} />
+                    QR code
+                  </button>
+                  <button
+                    type="button"
+                    className={`button queue-status-button ${
+                      activeQueue.status === "active"
+                        ? "button-secondary"
+                        : "button-primary"
+                    }`}
+                    onClick={handleQueueStatus}
+                    disabled={actionLoading === "status"}
+                  >
+                    {actionLoading === "status" ? (
+                      <LoaderCircle className="spin" size={15} />
+                    ) : activeQueue.status === "active" ? (
+                      "Pause queue"
+                    ) : (
+                      "Open queue"
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="serving-card">
@@ -614,6 +670,77 @@ function AdminDashboardPage() {
                 )}
               </button>
             </form>
+          </section>
+        </div>
+      )}
+      {qrQueue && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setQrQueue(null);
+          }}
+        >
+          <section
+            className="join-modal queue-qr-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="queue-qr-title"
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Close"
+              onClick={() => setQrQueue(null)}
+            >
+              <X size={19} />
+            </button>
+            <span className="modal-icon">
+              <QrCode size={20} />
+            </span>
+            <div className="eyebrow section-eyebrow">SHARE YOUR QUEUE</div>
+            <h2 id="queue-qr-title">{qrQueue.name}</h2>
+            <p className="modal-description">
+              Customers can scan this code to open the queue and reserve their
+              place.
+            </p>
+            <div className="queue-qr-frame">
+              <QRCodeSVG
+                id="queue-qr-code"
+                value={queueJoinUrl}
+                size={224}
+                level="H"
+                title={`Scan to join ${qrQueue.name}`}
+              />
+            </div>
+            <label className="form-label" htmlFor="queue-join-link">
+              Customer link
+            </label>
+            <input
+              id="queue-join-link"
+              className="form-input queue-join-link"
+              readOnly
+              value={queueJoinUrl}
+              onFocus={(event) => event.target.select()}
+            />
+            <div className="queue-qr-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={handleCopyQueueLink}
+              >
+                <Copy size={15} />
+                Copy link
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={handleDownloadQueueQr}
+              >
+                <Download size={15} />
+                Download QR
+              </button>
+            </div>
           </section>
         </div>
       )}

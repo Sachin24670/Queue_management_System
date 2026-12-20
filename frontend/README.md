@@ -23,4 +23,10 @@ for these client-side routes.
 Feature-specific API requests live in `src/handlers/`. The route views are in
 `src/pages/`, and shared navigation is in `src/components/`.
 
+Administrators can generate and download a QR code from a queue’s dashboard.
+Scanning it opens that queue’s reservation form. QR links use the current
+browser origin by default; set `VITE_PUBLIC_APP_URL` when the customer-facing
+URL differs. For scans from another device during local development, use a
+LAN-accessible frontend URL instead of `localhost`.
+
 Run `npm run lint` and `npm run build` to validate the frontend.

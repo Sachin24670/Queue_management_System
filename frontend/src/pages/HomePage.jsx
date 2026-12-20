@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   getErrorMessage,
 } from "../handlers/client.js";
@@ -23,11 +23,13 @@ import { joinQueue } from "../handlers/ticket.handlers.js";
 
 function HomePage() {
   const navigate = useNavigate();
+  const { queueId } = useParams();
   const [queues, setQueues] = useState([]);
   const [queuesLoading, setQueuesLoading] = useState(true);
   const [queuesError, setQueuesError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedQueue, setSelectedQueue] = useState(null);
+  const [dismissedQueueId, setDismissedQueueId] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [joining, setJoining] = useState(false);
@@ -72,13 +74,23 @@ function HomePage() {
     };
   }, []);
 
+  const linkedQueue = queues.find((queue) => queue._id === queueId) || null;
+  const joinModalQueue =
+    queueId && dismissedQueueId !== queueId ? linkedQueue : selectedQueue;
+
+  const queueLinkUnavailable =
+    Boolean(queueId) &&
+    !queuesLoading &&
+    !queuesError &&
+    !queues.some((queue) => queue._id === queueId);
+
   const joinSelectedQueue = async (event) => {
     event.preventDefault();
-    if (!selectedQueue) return;
+    if (!joinModalQueue) return;
 
     setJoining(true);
     try {
-      const ticket = await joinQueue(selectedQueue._id, {
+      const ticket = await joinQueue(joinModalQueue._id, {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim() || undefined,
       });
@@ -169,8 +181,12 @@ function HomePage() {
         <div className="section-heading">
           <div>
             <div className="eyebrow section-eyebrow">READY WHEN YOU ARE</div>
-            <h2>Choose where you’re headed</h2>
-            <p>Pick a queue and save your spot in seconds.</p>
+            <h2>{queueId ? "Join this queue" : "Choose where you’re headed"}</h2>
+            <p>
+              {queueId
+                ? "You scanned a queue code. Add your name to reserve your place."
+                : "Pick a queue and save your spot in seconds."}
+            </p>
           </div>
           <label className="search-box">
             <Search size={17} />
@@ -192,6 +208,13 @@ function HomePage() {
             )}
           </label>
         </div>
+
+        {queueLinkUnavailable && (
+          <div className="queue-link-unavailable" role="status">
+            <strong>This queue is not accepting customers right now.</strong>
+            <span>It may be paused or the QR code may be out of date.</span>
+          </div>
+        )}
 
         {queuesLoading ? (
           <div className="loading-state">
@@ -280,12 +303,15 @@ function HomePage() {
         </div>
       </section>
 
-      {selectedQueue && (
+      {joinModalQueue && (
         <div
           className="modal-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSelectedQueue(null);
+            if (event.target === event.currentTarget) {
+              setSelectedQueue(null);
+              if (queueId) setDismissedQueueId(queueId);
+            }
           }}
         >
           <section
@@ -298,7 +324,10 @@ function HomePage() {
               type="button"
               className="modal-close"
               aria-label="Close"
-              onClick={() => setSelectedQueue(null)}
+              onClick={() => {
+                setSelectedQueue(null);
+                if (queueId) setDismissedQueueId(queueId);
+              }}
             >
               <X size={19} />
             </button>
@@ -306,7 +335,7 @@ function HomePage() {
               <Ticket size={20} />
             </span>
             <div className="eyebrow section-eyebrow">SAVE YOUR SPOT</div>
-            <h2 id="join-title">Join {selectedQueue.name}</h2>
+            <h2 id="join-title">Join {joinModalQueue.name}</h2>
             <p className="modal-description">
               Add your name and we’ll create a private ticket just for you.
             </p>
