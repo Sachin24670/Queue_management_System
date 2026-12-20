@@ -1,16 +1,26 @@
-# React + Vite
+# QueueLess frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Setup
 
-Currently, two official plugins are available:
+1. Copy `.env.example` to `.env`.
+2. Set `VITE_API_URL` and `VITE_SOCKET_URL` if the backend is not running on
+   `localhost:5000`.
+3. Install dependencies with `npm install`.
+4. Start the frontend with `npm run dev`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The backend must be running and configured to allow the frontend origin through
+`CLIENT_URL`.
+When deploying, configure the web host to serve `index.html` as the fallback
+for these client-side routes.
 
-## React Compiler
+## Pages
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- `/` — browse active queues and join one as a guest.
+- `/ticket/:accessToken` — privately track a ticket and cancel it while waiting.
+- `/admin/login` and `/admin/register` — administrator authentication.
+- `/admin` — manage owned queues and tickets; requires an admin JWT.
 
-## Expanding the ESLint configuration
+Feature-specific API requests live in `src/handlers/`. The route views are in
+`src/pages/`, and shared navigation is in `src/components/`.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Run `npm run lint` and `npm run build` to validate the frontend.

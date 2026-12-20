@@ -10,7 +10,6 @@ import {
   Plus,
   Radio,
   RefreshCw,
-  ShieldCheck,
   SkipForward,
   Store,
   Ticket,
@@ -19,35 +18,29 @@ import {
 } from "lucide-react";
 import { io } from "socket.io-client";
 import toast from "react-hot-toast";
+import { Navigate, useNavigate } from "react-router-dom";
 import {
   getErrorMessage,
   SOCKET_URL,
-} from "./handlers/client.js";
-import { loginAdmin, registerAdmin } from "./handlers/auth.handlers.js";
+} from "../handlers/client.js";
 import {
   createQueue as createQueueHandler,
   getAdminQueue,
   getAdminQueues,
   getAdminQueueTickets,
   setQueueStatus,
-} from "./handlers/queue.handlers.js";
+} from "../handlers/queue.handlers.js";
 import {
   callNextTicket,
   completeTicket,
   skipTicket,
-} from "./handlers/ticket.handlers.js";
+} from "../handlers/ticket.handlers.js";
 
-function AdminPortal({ onAuthChange }) {
+function AdminDashboardPage() {
+  const navigate = useNavigate();
   const [token, setToken] = useState(
     () => sessionStorage.getItem("queueless_admin_token") || "",
   );
-  const [authMode, setAuthMode] = useState("login");
-  const [authValues, setAuthValues] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-  const [authLoading, setAuthLoading] = useState(false);
   const [queues, setQueues] = useState([]);
   const [queuesLoading, setQueuesLoading] = useState(Boolean(token));
   const [selectedQueueId, setSelectedQueueId] = useState("");
@@ -88,14 +81,14 @@ function AdminPortal({ onAuthChange }) {
         setSelectedQueueId("");
         setQueueDetails(null);
         setTickets([]);
-        onAuthChange(false);
+        navigate("/admin/login", { replace: true });
         toast.error("Your session expired. Please sign in again.");
         return;
       }
 
       toast.error(getErrorMessage(error));
     },
-    [onAuthChange],
+    [navigate],
   );
 
   const refreshQueueList = useCallback(async () => {
@@ -200,32 +193,6 @@ function AdminPortal({ onAuthChange }) {
     return () => socket.disconnect();
   }, [handleRequestError, refreshQueueDetails, selectedQueueId, token]);
 
-  const handleAuthSubmit = async (event) => {
-    event.preventDefault();
-    setAuthLoading(true);
-    const payload =
-      authMode === "register"
-        ? authValues
-        : { email: authValues.email, password: authValues.password };
-
-    try {
-      const response =
-        authMode === "register"
-          ? await registerAdmin(payload)
-          : await loginAdmin(payload);
-      sessionStorage.setItem("queueless_admin_token", response.token);
-      setToken(response.token);
-      onAuthChange(true);
-      toast.success(
-        authMode === "register" ? "Your admin account is ready." : "Welcome back.",
-      );
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
   const handleLogout = () => {
     sessionStorage.removeItem("queueless_admin_token");
     setToken("");
@@ -233,7 +200,7 @@ function AdminPortal({ onAuthChange }) {
     setSelectedQueueId("");
     setQueueDetails(null);
     setTickets([]);
-    onAuthChange(false);
+    navigate("/admin/login", { replace: true });
     toast.success("You’ve been signed out.");
   };
 
@@ -310,124 +277,7 @@ function AdminPortal({ onAuthChange }) {
   };
 
   if (!token) {
-    return (
-      <section className="admin-auth-wrap">
-        <div className="admin-auth-card">
-          <div className="admin-auth-symbol">
-            <Store size={21} />
-          </div>
-          <div className="eyebrow section-eyebrow">BUSINESS PORTAL</div>
-          <h1>{authMode === "login" ? "Welcome back" : "Create your account"}</h1>
-          <p className="admin-auth-description">
-            {authMode === "login"
-              ? "Sign in to manage your queues and serve customers."
-              : "Set up your admin account to create and manage queues."}
-          </p>
-          <form onSubmit={handleAuthSubmit}>
-            {authMode === "register" && (
-              <>
-                <label className="form-label" htmlFor="admin-name">
-                  Your name
-                </label>
-                <input
-                  id="admin-name"
-                  className="form-input"
-                  autoComplete="name"
-                  maxLength={60}
-                  required
-                  value={authValues.name}
-                  onChange={(event) =>
-                    setAuthValues((current) => ({
-                      ...current,
-                      name: event.target.value,
-                    }))
-                  }
-                  placeholder="Name"
-                />
-              </>
-            )}
-            <label className="form-label" htmlFor="admin-email">
-              Email address
-            </label>
-            <input
-              id="admin-email"
-              className="form-input"
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              required
-              value={authValues.email}
-              onChange={(event) =>
-                setAuthValues((current) => ({
-                  ...current,
-                  email: event.target.value,
-                }))
-              }
-              placeholder="you@business.com"
-            />
-            <label className="form-label" htmlFor="admin-password">
-              Password
-            </label>
-            <input
-              id="admin-password"
-              className="form-input"
-              type="password"
-              autoComplete={
-                authMode === "login" ? "current-password" : "new-password"
-              }
-              minLength={8}
-              maxLength={128}
-              required
-              value={authValues.password}
-              onChange={(event) =>
-                setAuthValues((current) => ({
-                  ...current,
-                  password: event.target.value,
-                }))
-              }
-              placeholder="At least 8 characters"
-            />
-            <button
-              className="button button-primary modal-submit"
-              type="submit"
-              disabled={authLoading}
-            >
-              {authLoading ? (
-                <>
-                  <LoaderCircle className="spin" size={17} />
-                  Please wait…
-                </>
-              ) : authMode === "login" ? (
-                <>
-                  Sign in <ArrowRight size={17} />
-                </>
-              ) : (
-                <>
-                  Create account <ArrowRight size={17} />
-                </>
-              )}
-            </button>
-          </form>
-          <button
-            type="button"
-            className="auth-switch"
-            onClick={() =>
-              setAuthMode((current) =>
-                current === "login" ? "register" : "login",
-              )
-            }
-          >
-            {authMode === "login"
-              ? "New to QueueLess? Create an account"
-              : "Already have an account? Sign in"}
-          </button>
-          <div className="admin-secure-note">
-            <ShieldCheck size={14} />
-            Secure access for queue administrators
-          </div>
-        </div>
-      </section>
-    );
+    return <Navigate to="/admin/login" replace />;
   }
 
   return (
@@ -850,4 +700,4 @@ function AdminTicketRow({ ticket, loading, onComplete, onSkip }) {
   );
 }
 
-export default AdminPortal;
+export default AdminDashboardPage;
