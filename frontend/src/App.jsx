@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
+import AdminPortal from "./AdminPortal.jsx";
 
 import "./App.css";
 
@@ -33,6 +34,10 @@ const formatStatus = (status) =>
   status ? status.charAt(0).toUpperCase() + status.slice(1) : "Waiting";
 
 function App() {
+  const [adminMode, setAdminMode] = useState(false);
+  const [adminSignedIn, setAdminSignedIn] = useState(() =>
+    Boolean(sessionStorage.getItem("queueless_admin_token")),
+  );
   const [queues, setQueues] = useState([]);
   const [queuesLoading, setQueuesLoading] = useState(true);
   const [queuesError, setQueuesError] = useState("");
@@ -255,6 +260,7 @@ function App() {
           href="/"
           onClick={(event) => {
             event.preventDefault();
+            setAdminMode(false);
             closeTicket();
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
@@ -265,17 +271,49 @@ function App() {
           <span>queueless</span>
         </a>
         <nav className="topnav" aria-label="Main navigation">
-          <a className="nav-link" href="#queues">
-            Find a queue
-          </a>
-          <a className="nav-cta" href="#how-it-works">
-            How it works <ArrowUpRight size={15} />
-          </a>
+          {adminMode ? (
+            <button
+              type="button"
+              className="nav-cta"
+              onClick={() => {
+                setAdminMode(false);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              Customer view <ArrowUpRight size={15} />
+            </button>
+          ) : (
+            <>
+              <a className="nav-link" href="#queues">
+                Find a queue
+              </a>
+              <a className="nav-link" href="#how-it-works">
+                How it works
+              </a>
+              <button
+                type="button"
+                className="nav-cta nav-business"
+                onClick={() => {
+                  setAdminMode(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                {adminSignedIn ? "Business dashboard" : "For businesses"}
+                <ArrowUpRight size={15} />
+              </button>
+            </>
+          )}
         </nav>
       </header>
 
       <main>
-        {ticketAccessToken && (
+        {adminMode ? (
+          <AdminPortal
+            onAuthChange={setAdminSignedIn}
+          />
+        ) : (
+          <>
+            {ticketAccessToken && (
           <TicketPanel
             ticket={ticket}
             loading={ticketLoading}
@@ -467,6 +505,8 @@ function App() {
             </Step>
           </div>
         </section>
+          </>
+        )}
       </main>
 
       <footer className="footer">
@@ -479,7 +519,7 @@ function App() {
         <span>Good things come to those who don’t wait.</span>
       </footer>
 
-      {selectedQueue && (
+      {selectedQueue && !adminMode && (
         <div
           className="modal-backdrop"
           role="presentation"
