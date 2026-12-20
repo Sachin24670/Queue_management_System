@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import axios from "axios";
 import { io } from "socket.io-client";
 import {
   ArrowDown,
@@ -19,16 +18,18 @@ import {
 } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import AdminPortal from "./AdminPortal.jsx";
+import {
+  getErrorMessage,
+  SOCKET_URL,
+} from "./handlers/client.js";
+import { getActiveQueues } from "./handlers/queue.handlers.js";
+import {
+  cancelTicket as cancelTicketHandler,
+  getTicket,
+  joinQueue as joinQueueHandler,
+} from "./handlers/ticket.handlers.js";
 
 import "./App.css";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
-const SOCKET_URL = API_URL.replace(/\/api\/v1\/?$/, "");
-const api = axios.create({ baseURL: API_URL });
-
-const getErrorMessage = (error) =>
-  error.response?.data?.message || "Something went wrong. Please try again.";
 
 const formatStatus = (status) =>
   status ? status.charAt(0).toUpperCase() + status.slice(1) : "Waiting";
@@ -68,8 +69,7 @@ function App() {
     setQueuesLoading(true);
     setQueuesError("");
     try {
-      const { data } = await api.get("/queues");
-      setQueues(data.queues || []);
+      setQueues(await getActiveQueues());
     } catch (error) {
       setQueuesError(getErrorMessage(error));
     } finally {
@@ -81,8 +81,7 @@ function App() {
     if (!accessToken) return;
     setTicketLoading(true);
     try {
-      const { data } = await api.get(`/tickets/track/${accessToken}`);
-      setTicket(data.ticket);
+      setTicket(await getTicket(accessToken));
     } catch (error) {
       setTicket(null);
       toast.error(getErrorMessage(error));
@@ -94,10 +93,9 @@ function App() {
   useEffect(() => {
     let active = true;
 
-    api
-      .get("/queues")
-      .then(({ data }) => {
-        if (active) setQueues(data.queues || []);
+    getActiveQueues()
+      .then((nextQueues) => {
+        if (active) setQueues(nextQueues);
       })
       .catch((error) => {
         if (active) setQueuesError(getErrorMessage(error));
@@ -115,10 +113,9 @@ function App() {
     if (!ticketAccessToken) return undefined;
 
     let active = true;
-    api
-      .get(`/tickets/track/${ticketAccessToken}`)
-      .then(({ data }) => {
-        if (active) setTicket(data.ticket);
+    getTicket(ticketAccessToken)
+      .then((nextTicket) => {
+        if (active) setTicket(nextTicket);
       })
       .catch((error) => {
         if (active) {
@@ -190,13 +187,10 @@ function App() {
 
     setJoining(true);
     try {
-      const { data } = await api.post(
-        `/tickets/queues/${selectedQueue._id}/join`,
-        {
-          customerName: customerName.trim(),
-          customerPhone: customerPhone.trim() || undefined,
-        },
-      );
+      const data = await joinQueueHandler(selectedQueue._id, {
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim() || undefined,
+      });
       setSelectedQueue(null);
       setCustomerName("");
       setCustomerPhone("");
@@ -216,7 +210,7 @@ function App() {
 
     setCancelling(true);
     try {
-      await api.delete(`/tickets/track/${ticketAccessToken}`);
+      await cancelTicketHandler(ticketAccessToken);
       await loadTicket(ticketAccessToken);
       await loadQueues();
       toast.success("Your ticket has been cancelled.");

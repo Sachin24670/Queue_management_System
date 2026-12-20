@@ -19,15 +19,23 @@ import {
 } from "lucide-react";
 import { io } from "socket.io-client";
 import toast from "react-hot-toast";
-import axios from "axios";
-
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
-const SOCKET_URL = API_URL.replace(/\/api\/v1\/?$/, "");
-const api = axios.create({ baseURL: API_URL });
-
-const getErrorMessage = (error) =>
-  error.response?.data?.message || "Something went wrong. Please try again.";
+import {
+  getErrorMessage,
+  SOCKET_URL,
+} from "./handlers/client.js";
+import { loginAdmin, registerAdmin } from "./handlers/auth.handlers.js";
+import {
+  createQueue as createQueueHandler,
+  getAdminQueue,
+  getAdminQueues,
+  getAdminQueueTickets,
+  setQueueStatus,
+} from "./handlers/queue.handlers.js";
+import {
+  callNextTicket,
+  completeTicket,
+  skipTicket,
+} from "./handlers/ticket.handlers.js";
 
 function AdminPortal({ onAuthChange }) {
   const [token, setToken] = useState(
@@ -52,10 +60,6 @@ function AdminPortal({ onAuthChange }) {
   const [queueDescription, setQueueDescription] = useState("");
   const [ticketFilter, setTicketFilter] = useState("active");
 
-  const headers = useMemo(
-    () => ({ Authorization: `Bearer ${token}` }),
-    [token],
-  );
   const activeQueue = useMemo(
     () => queues.find((queue) => queue._id === selectedQueueId) || null,
     [queues, selectedQueueId],
@@ -95,45 +99,40 @@ function AdminPortal({ onAuthChange }) {
   );
 
   const refreshQueueList = useCallback(async () => {
-    const { data } = await api.get("/admin/queues", { headers });
-    const nextQueues = data.queues || [];
+    const nextQueues = await getAdminQueues(token);
     setQueues(nextQueues);
     setSelectedQueueId((current) => {
       if (nextQueues.some((queue) => queue._id === current)) return current;
       return nextQueues[0]?._id || "";
     });
     return nextQueues;
-  }, [headers]);
+  }, [token]);
 
   const refreshQueueDetails = useCallback(async () => {
     if (!selectedQueueId) return;
 
     setDetailsLoading(true);
     try {
-      const [queueResponse, ticketsResponse] = await Promise.all([
-        api.get(`/admin/queues/${selectedQueueId}`, { headers }),
-        api.get(`/admin/queues/${selectedQueueId}/tickets`, { headers }),
+      const [queue, nextTickets] = await Promise.all([
+        getAdminQueue(token, selectedQueueId),
+        getAdminQueueTickets(token, selectedQueueId),
       ]);
-      setQueueDetails(queueResponse.data.queue);
-      setTickets(ticketsResponse.data.tickets || []);
+      setQueueDetails(queue);
+      setTickets(nextTickets);
     } catch (error) {
       handleRequestError(error);
     } finally {
       setDetailsLoading(false);
     }
-  }, [handleRequestError, headers, selectedQueueId]);
+  }, [handleRequestError, selectedQueueId, token]);
 
   useEffect(() => {
     if (!token) return undefined;
 
     let active = true;
-    api
-      .get("/admin/queues", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then(({ data }) => {
+    getAdminQueues(token)
+      .then((nextQueues) => {
         if (!active) return;
-        const nextQueues = data.queues || [];
         setQueues(nextQueues);
         setSelectedQueueId((current) => {
           if (nextQueues.some((queue) => queue._id === current)) return current;
@@ -157,17 +156,13 @@ function AdminPortal({ onAuthChange }) {
 
     let active = true;
     Promise.all([
-      api.get(`/admin/queues/${selectedQueueId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-      api.get(`/admin/queues/${selectedQueueId}/tickets`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
+      getAdminQueue(token, selectedQueueId),
+      getAdminQueueTickets(token, selectedQueueId),
     ])
-      .then(([queueResponse, ticketsResponse]) => {
+      .then(([queue, nextTickets]) => {
         if (!active) return;
-        setQueueDetails(queueResponse.data.queue);
-        setTickets(ticketsResponse.data.tickets || []);
+        setQueueDetails(queue);
+        setTickets(nextTickets);
       })
       .catch((error) => {
         if (active) handleRequestError(error);
@@ -208,17 +203,18 @@ function AdminPortal({ onAuthChange }) {
   const handleAuthSubmit = async (event) => {
     event.preventDefault();
     setAuthLoading(true);
-    const endpoint =
-      authMode === "register" ? "/admin/auth/register" : "/admin/auth/login";
     const payload =
       authMode === "register"
         ? authValues
         : { email: authValues.email, password: authValues.password };
 
     try {
-      const { data } = await api.post(endpoint, payload);
-      sessionStorage.setItem("queueless_admin_token", data.token);
-      setToken(data.token);
+      const response =
+        authMode === "register"
+          ? await registerAdmin(payload)
+          : await loginAdmin(payload);
+      sessionStorage.setItem("queueless_admin_token", response.token);
+      setToken(response.token);
       onAuthChange(true);
       toast.success(
         authMode === "register" ? "Your admin account is ready." : "Welcome back.",
@@ -246,19 +242,15 @@ function AdminPortal({ onAuthChange }) {
     setActionLoading("create");
 
     try {
-      const { data } = await api.post(
-        "/admin/queues",
-        {
-          name: queueName.trim(),
-          description: queueDescription.trim(),
-        },
-        { headers },
-      );
+      const queue = await createQueueHandler(token, {
+        name: queueName.trim(),
+        description: queueDescription.trim(),
+      });
       setQueueName("");
       setQueueDescription("");
       setCreateOpen(false);
       await refreshQueueList();
-      setSelectedQueueId(data.queue._id);
+      setSelectedQueueId(queue._id);
       toast.success("Queue created.");
     } catch (error) {
       handleRequestError(error);
@@ -272,11 +264,7 @@ function AdminPortal({ onAuthChange }) {
     const status = activeQueue.status === "active" ? "inactive" : "active";
     setActionLoading("status");
     try {
-      await api.patch(
-        `/admin/queues/${activeQueue._id}/status`,
-        { status },
-        { headers },
-      );
+      await setQueueStatus(token, activeQueue._id, status);
       await refreshQueueList();
       await refreshQueueDetails();
       toast.success(status === "active" ? "Queue opened." : "Queue paused.");
@@ -291,11 +279,7 @@ function AdminPortal({ onAuthChange }) {
     if (!activeQueue) return;
     setActionLoading("call");
     try {
-      await api.post(
-        `/admin/queues/${activeQueue._id}/call-next`,
-        {},
-        { headers },
-      );
+      await callNextTicket(token, activeQueue._id);
       await refreshQueueDetails();
       toast.success("Next ticket called.");
     } catch (error) {
@@ -308,14 +292,12 @@ function AdminPortal({ onAuthChange }) {
   const handleTicketAction = async (ticket, action) => {
     if (!activeQueue) return;
     setActionLoading(`${action}-${ticket._id}`);
-    const endpoint =
-      action === "complete" ? "complete" : "skip";
     try {
-      await api.patch(
-        `/admin/queues/${activeQueue._id}/tickets/${ticket._id}/${endpoint}`,
-        {},
-        { headers },
-      );
+      if (action === "complete") {
+        await completeTicket(token, activeQueue._id, ticket._id);
+      } else {
+        await skipTicket(token, activeQueue._id, ticket._id);
+      }
       await refreshQueueDetails();
       toast.success(
         action === "complete" ? "Ticket completed." : "Ticket skipped.",
