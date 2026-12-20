@@ -3,24 +3,48 @@ import generateToken from "../utils/generateToken.js";
 
 export const registerAdmin = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body ?? {};
 
-    if (!name || !email || !password) {
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
       return res.status(400).json({
         success: false,
         message: "All fields are required",
       });
     }
 
-    if (password.length < 8) {
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (normalizedName.length < 2 || normalizedName.length > 60) {
       return res.status(400).json({
         success: false,
-        message: "Password must contain at least 8 characters",
+        message: "Name must contain 2 to 60 characters",
+      });
+    }
+
+    if (
+      normalizedEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid email address is required",
+      });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must contain 8 to 128 characters",
       });
     }
 
     const existingAdmin = await Admin.findOne({
-      email: email.toLowerCase().trim(),
+      email: normalizedEmail,
     });
 
     if (existingAdmin) {
@@ -31,8 +55,8 @@ export const registerAdmin = async (req, res, next) => {
     }
 
     const admin = await Admin.create({
-      name,
-      email,
+      name: normalizedName,
+      email: normalizedEmail,
       password,
     });
 
@@ -56,12 +80,17 @@ export const registerAdmin = async (req, res, next) => {
 
 export const loginAdmin = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      email.length > 254 ||
+      typeof password !== "string" ||
+      password.length > 128
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Email and password are required",
+        message: "A valid email and password are required",
       });
     }
 

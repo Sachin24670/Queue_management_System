@@ -33,6 +33,12 @@ const queueSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+
+    currentlyServingTicket: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Ticket",
+      default: null,
+    },
   },
   {
     timestamps: true,

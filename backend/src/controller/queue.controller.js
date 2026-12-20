@@ -1,14 +1,22 @@
 import mongoose from "mongoose";
 import Queue from "../models/queue.model.js";
 import Ticket from "../models/ticket.model.js";
+import { emitQueueEvent } from "../socket/index.js";
 
 export const createQueue = async (req, res) => {
-  const { name, description } = req.body;
+  const { name, description } = req.body ?? {};
 
   if (typeof name !== "string" || name.trim().length < 2) {
     return res.status(400).json({
       success: false,
       message: "Queue name must contain at least 2 characters",
+    });
+  }
+
+  if (description !== undefined && typeof description !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Description must be a string",
     });
   }
 
@@ -22,6 +30,38 @@ export const createQueue = async (req, res) => {
     success: true,
     message: "Queue created successfully",
     queue,
+  });
+};
+
+export const getActiveQueues = async (req, res) => {
+  const queues = await Queue.find({ status: "active" })
+    .select("name description status createdAt")
+    .sort({ createdAt: 1 });
+
+  const waitingCounts = queues.length
+    ? await Ticket.aggregate([
+        {
+          $match: {
+            queueId: { $in: queues.map((queue) => queue._id) },
+            status: "waiting",
+          },
+        },
+        { $group: { _id: "$queueId", waitingCount: { $sum: 1 } } },
+      ])
+    : [];
+  const countByQueueId = new Map(
+    waitingCounts.map(({ _id, waitingCount }) => [
+      _id.toString(),
+      waitingCount,
+    ]),
+  );
+
+  res.status(200).json({
+    success: true,
+    queues: queues.map((queue) => ({
+      ...queue.toObject(),
+      waitingCount: countByQueueId.get(queue._id.toString()) || 0,
+    })),
   });
 };
 
@@ -83,7 +123,7 @@ export const getQueueById = async (req, res) => {
 
 export const updateQueue = async (req, res) => {
   const { queueId } = req.params;
-  const { name, description } = req.body;
+  const { name, description } = req.body ?? {};
 
   if (!mongoose.isValidObjectId(queueId)) {
     return res.status(400).json({
@@ -139,6 +179,12 @@ export const updateQueue = async (req, res) => {
     });
   }
 
+  emitQueueEvent(queue._id, "queue:updated", {
+    name: queue.name,
+    description: queue.description,
+    status: queue.status,
+  });
+
   res.status(200).json({
     success: true,
     message: "Queue updated successfully",
@@ -148,7 +194,7 @@ export const updateQueue = async (req, res) => {
 
 export const updateQueueStatus = async (req, res) => {
   const { queueId } = req.params;
-  const { status } = req.body;
+  const { status } = req.body ?? {};
 
   if (!mongoose.isValidObjectId(queueId)) {
     return res.status(400).json({
@@ -179,6 +225,12 @@ export const updateQueueStatus = async (req, res) => {
       message: "Queue not found",
     });
   }
+
+  emitQueueEvent(queue._id, "queue:updated", {
+    name: queue.name,
+    description: queue.description,
+    status: queue.status,
+  });
 
   res.status(200).json({
     success: true,

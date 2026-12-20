@@ -19,6 +19,7 @@ const ticketSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: null,
+      maxlength: 20,
     },
 
     tokenNumber: {
@@ -27,7 +28,6 @@ const ticketSchema = new mongoose.Schema(
       min: 1,
     },
 
-    // Store the hash, never the original access token.
     accessTokenHash: {
       type: String,
       required: true,
@@ -49,21 +49,31 @@ const ticketSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    notifiedAtFiveAhead: {
+      type: Boolean,
+      default: false,
+    },
+
+    notifiedAtTwoAhead: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
   },
 );
 
-// Every queue must have unique token numbers.
 ticketSchema.index({ queueId: 1, tokenNumber: 1 }, { unique: true });
 
-// Efficient queue position and waiting-list queries.
 ticketSchema.index({
   queueId: 1,
   status: 1,
-  createdAt: 1,
+  tokenNumber: 1,
 });
+
+ticketSchema.index({ accessTokenHash: 1 }, { unique: true });
 
 const Ticket = mongoose.model("Ticket", ticketSchema);
 
