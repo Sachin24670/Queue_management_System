@@ -35,6 +35,17 @@ coverage/
 *.sln
 *.sw?
 
+# AI agent instructions and configuration
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+.aider*
+.claude/
+.cursor/
+.github/
+
 # OS files
 .DS_Store
 Thumbs.db
